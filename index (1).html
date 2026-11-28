@@ -1,0 +1,738 @@
+<title>Quality & Output Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Space+Mono:wght@400;700&display=swap">
+<style>
+  /* Layout: framed slab on a dark ground. Tab strip, yellow hero with a giant two-line title and a tilted note, then two dark panes: raw JSON on the left, results on the right. Single committed look. */
+  :root {
+    color-scheme: dark;
+    --bg: #14111f;
+    --ink: #1d1830;
+    --ink-2: #2a2342;
+    --cream: #fffbea;
+    --yellow: #fdf0a1;
+    --pink: #ff8fa3;
+    --blue: #a8dcff;
+    --violet: #6b4cff;
+    --good: #8df0b3;
+    --warn: #ffe27a;
+    --bad: #ff8fa3;
+    --meter-good: #12a150;
+    --meter-warn: #d89b00;
+    --meter-bad: #d6204a;
+    --font-ui: "Archivo", "Arial Narrow", Arial, Helvetica, sans-serif;
+    --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--cream);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    padding-block: 24px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  button, input, textarea { font-family: inherit; }
+
+  .frame {
+    max-width: 1120px; margin: 0 auto;
+    border: 3px solid var(--cream);
+    box-shadow: 10px 10px 0 var(--cream);
+    background: var(--ink);
+  }
+
+  /* Tab strip */
+  .tabs { display: flex; flex-wrap: wrap; background: var(--ink); border-bottom: 3px solid var(--cream); }
+  .tab {
+    display: flex; align-items: center; gap: 10px; padding: 10px 18px; min-height: 38px;
+    font-size: 11px; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .06em;
+    border-right: 3px solid var(--cream); color: var(--cream);
+  }
+  .tab-active { background: var(--pink); color: var(--ink); }
+  .tab-n { opacity: .7; }
+  .tab-meta span:last-child { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .tab-corner {
+    flex: 1 1 140px; display: flex; align-items: center; justify-content: flex-end; padding: 6px 12px;
+    background-color: var(--blue);
+    background-image: radial-gradient(var(--ink) 1.2px, transparent 1.6px);
+    background-size: 7px 7px;
+  }
+  .clock-chip {
+    background: var(--cream); color: var(--ink); border: 2px solid var(--ink);
+    padding: 3px 10px; font-size: 11px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em;
+    font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap;
+  }
+
+  /* Hero */
+  .hero-band { position: relative; background: var(--yellow); color: var(--ink); padding: 22px 28px 30px; overflow: hidden; border-bottom: 3px solid var(--cream); }
+  .hero-band h1 {
+    margin: 0; display: flex; flex-direction: column;
+    font-weight: 900; font-stretch: 100%; text-transform: uppercase;
+    font-size: clamp(52px, 13vw, 128px); line-height: .86; letter-spacing: -0.05em;
+  }
+  .hero-band h1 .solid { color: var(--ink); text-shadow: 4px 4px 0 var(--cream); }
+  .hero-band h1 .outline {
+    color: var(--yellow); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill;
+    text-shadow: 4px 4px 0 var(--cream);
+  }
+  .star { position: absolute; top: 18px; right: 22px; width: 30px; height: 30px; }
+  .note {
+    position: absolute; right: 30px; top: 66px; width: min(330px, 38%);
+    background: var(--ink); color: var(--cream); border: 2px solid var(--ink);
+    box-shadow: 5px 5px 0 var(--cream);
+    padding: 12px 14px; transform: rotate(2.5deg);
+  }
+  .note-tag {
+    display: inline-block; background: var(--cream); color: var(--ink);
+    font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: 2px 6px; margin-bottom: 8px;
+  }
+  .note p { margin: 0; font-size: 12px; font-weight: 700; font-stretch: 110%; line-height: 1.45; }
+
+  /* Panes */
+  .panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pane { min-width: 0; display: flex; flex-direction: column; }
+  .pane-right { border-left: 3px solid var(--cream); }
+  .pane-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+    padding: 9px 16px; min-height: 46px;
+    background: var(--cream); color: var(--ink); border-bottom: 3px solid var(--ink);
+  }
+  .pane-head h2 { margin: 0; font-size: 11px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; }
+  .pane-head h2 .n { color: var(--violet); margin-right: 6px; }
+  .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .btn {
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase;
+    padding: 8px 12px; cursor: pointer;
+    background: var(--ink); color: var(--cream); border: 2px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--pink);
+    transition: transform .1s, box-shadow .1s;
+  }
+  .btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--pink); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--pink); }
+  .pane-body .btn { border-color: var(--cream); box-shadow: 3px 3px 0 var(--cream); }
+  .pane-body .btn:hover { box-shadow: 4px 4px 0 var(--cream); }
+  .pane-body .btn:active { box-shadow: 1px 1px 0 var(--cream); }
+  .btn-pink { background: var(--pink); color: var(--ink); border-color: var(--ink); }
+  .pane-body .btn-pink { border-color: var(--ink); box-shadow: 3px 3px 0 var(--cream); }
+  .btn:focus-visible, .copy-btn:focus-visible, .live-btn:focus-visible, .browse:focus-visible, input:focus-visible, textarea:focus-visible, .card:focus-visible {
+    outline: 3px solid var(--blue); outline-offset: 2px;
+  }
+
+  .chip-status {
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase;
+    padding: 3px 8px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink);
+  }
+  .chip-status.s-good { background: var(--good); }
+  .chip-status.s-bad { background: var(--bad); }
+
+  /* Left pane */
+  .pane-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .drop {
+    border: 2px dashed var(--cream); padding: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .drop.over { background: var(--ink-2); border-style: solid; }
+  .browse {
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase;
+    background: var(--yellow); color: var(--ink); border: 0; padding: 3px 8px; cursor: pointer;
+  }
+  .micro { font-size: 9px; font-weight: 800; font-stretch: 125%; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+
+  .input-box { border: 2px solid var(--cream); display: flex; flex-direction: column; }
+  .input-box-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--blue); color: var(--ink); padding: 6px 10px; border-bottom: 2px solid var(--cream);
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .json-textarea {
+    width: 100%; min-height: 230px; resize: vertical; border: 0; border-radius: 0;
+    padding: 12px; background: var(--ink); color: var(--cream);
+    font-family: var(--font-mono); font-size: 11px; line-height: 1.5;
+  }
+  .json-textarea::placeholder { color: #8d86a8; }
+  .json-textarea:focus-visible { outline-offset: -3px; }
+  .status-msg { font-family: var(--font-mono); font-size: 11px; color: #b9b2d3; min-width: 0; overflow-wrap: anywhere; }
+  .status-msg.ok { color: var(--good); }
+  .status-msg.error { color: var(--bad); }
+
+  .inputs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .input-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .input-group label { font-size: 9px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .input-group input {
+    width: 100%; min-width: 0; padding: 8px 10px; border: 2px solid var(--cream); border-radius: 0;
+    background: var(--ink-2); color: var(--cream);
+    font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .label-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .live-btn {
+    font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    padding: 1px 6px; cursor: pointer; border: 2px solid var(--cream); background: transparent; color: var(--cream);
+  }
+  .live-btn.is-live { background: var(--good); color: var(--ink); border-color: var(--good); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+
+  /* Right pane */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .result-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+  .card {
+    min-width: 0; padding: 12px 14px; cursor: pointer;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    border: 0;
+  }
+  .card.active { box-shadow: inset 0 0 0 3px var(--ink); }
+  .c-dark { background: var(--ink-2); color: var(--cream); }
+  .c-dark.active { box-shadow: inset 0 0 0 3px var(--cream); }
+  .c-yellow { background: var(--yellow); color: var(--ink); }
+  .c-blue { background: var(--blue); color: var(--ink); }
+  .c-pink { background: var(--pink); color: var(--ink); }
+  .c-cream { background: var(--cream); color: var(--ink); }
+  .c-dark:focus-visible { outline-color: var(--cream); }
+
+  .card-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card-title { font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; }
+  .copy-btn {
+    font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    background: transparent; color: inherit; border: 1.5px solid currentColor; padding: 2px 6px; cursor: pointer;
+  }
+  .copy-btn:hover { text-decoration: underline; }
+  .copy-btn.done { text-decoration: underline; }
+  .card-bottom { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+  .card-value { font-size: 30px; font-weight: 900; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .unit { font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+
+  .badge {
+    font-size: 10px; font-weight: 800; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase;
+    padding: 2px 7px; border: 2px solid var(--ink); white-space: nowrap; color: var(--ink);
+  }
+  .badge-good { background: var(--good); }
+  .badge-warn { background: var(--warn); }
+  .badge-bad { background: var(--bad); }
+
+  .meter-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .meter { position: relative; height: 10px; border: 2px solid var(--ink); background: rgba(29, 24, 48, .12); }
+  .meter-fill { height: 100%; width: 0; transition: width .4s ease; }
+  .meter-fill.good { background: var(--meter-good); }
+  .meter-fill.warn { background: var(--meter-warn); }
+  .meter-fill.bad { background: var(--meter-bad); }
+  .meter-mark { position: absolute; top: -5px; bottom: -5px; left: 95%; width: 3px; background: var(--ink); }
+  .meter-label { font-size: 9px; font-weight: 800; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; }
+
+  /* Hero card: giant valid-hours number */
+  .hero-card { padding: 16px 18px 18px; gap: 6px; }
+  .hero-card .card-value {
+    font-size: clamp(64px, 9vw, 112px); line-height: .95; letter-spacing: -0.05em; white-space: nowrap;
+    color: var(--blue); -webkit-text-stroke: 3px var(--cream); paint-order: stroke fill;
+    text-shadow: 5px 5px 0 var(--violet);
+  }
+  .hero-card .card-bottom { align-items: center; padding-block: 6px; }
+  .hero-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .hero-caption strong { font-size: 13px; font-weight: 900; font-stretch: 110%; letter-spacing: .02em; text-transform: uppercase; }
+  .progress { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .track { height: 14px; border: 2px solid var(--cream); background: transparent; }
+  .fill { height: 100%; width: 0; background: var(--pink); transition: width .4s ease; }
+  .progress-meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  .footer-bar {
+    display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap;
+    background: var(--yellow); color: var(--ink); border-top: 3px solid var(--cream);
+    padding: 9px 16px; font-size: 9px; font-weight: 800; font-stretch: 125%; letter-spacing: .1em; text-transform: uppercase;
+  }
+
+  .toast {
+    position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100% - 40px);
+    background: var(--cream); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--pink);
+    padding: 9px 14px; font-size: 12px; font-weight: 800; font-stretch: 110%;
+    opacity: 0; pointer-events: none; transform: translateY(8px);
+    transition: opacity .2s, transform .2s; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 860px) {
+    .panes { grid-template-columns: minmax(0, 1fr); }
+    .pane-right { border-left: 0; border-top: 3px solid var(--cream); order: -1; }
+    .pane-left { border-top: 0; }
+    .note { position: static; width: auto; max-width: 360px; margin-top: 18px; transform: rotate(1.5deg); }
+    .star { top: 14px; right: 16px; }
+  }
+  @media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tiles .card:last-child { grid-column: span 2; }
+    .inputs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero-band { padding: 18px 18px 24px; }
+    .tab { padding: 9px 12px; }
+  }
+  @media (max-width: 440px) {
+    .rows { grid-template-columns: minmax(0, 1fr); }
+    .tiles { grid-template-columns: minmax(0, 1fr); }
+    .tiles .card:last-child { grid-column: auto; }
+    .tab-meta { flex: 1 1 100%; border-right: 0; border-top: 3px solid var(--cream); }
+    .tab-active { flex: 1 1 100%; border-right: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    .btn:hover, .btn:active { transform: none; }
+  }
+</style>
+
+<div class="frame">
+  <nav class="tabs" aria-label="Board details">
+    <div class="tab tab-active"><span class="tab-n">01</span><span>Output Board</span></div>
+    <div class="tab tab-meta"><span class="tab-n">Group</span><span id="meta-group">82529513777</span></div>
+    <div class="tab tab-meta"><span class="tab-n">Date</span><span id="meta-date">2026-11-28~2026-11-28</span></div>
+    <div class="tab-corner"><span class="clock-chip" id="ph-clock">PH 11:44:00</span></div>
+  </nav>
+
+  <header class="hero-band">
+    <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,1.5 15,8.6 22.6,9.3 16.8,14.3 18.6,21.8 12,17.9 5.4,21.8 7.2,14.3 1.4,9.3 9,8.6" fill="#1d1830"/></svg>
+    <h1><span class="solid">Quality</span><span class="outline">Output</span></h1>
+    <aside class="note">
+      <span class="note-tag">[00] Purpose</span>
+      <p>Paste the response JSON. Get valid hours, time left to target and seed accuracy, ready to copy.</p>
+    </aside>
+  </header>
+
+  <main class="panes">
+    <!-- Left: raw JSON and settings -->
+    <section class="pane pane-left" aria-labelledby="h-left">
+      <div class="pane-head">
+        <h2 id="h-left"><span class="n">01</span>Raw JSON</h2>
+        <button class="btn" id="btn-sample" type="button">Load example</button>
+      </div>
+      <div class="pane-body">
+        <div class="drop" id="drop">
+          <span>Drop .json or .txt file here, or</span>
+          <button class="browse" id="btn-browse" type="button">Browse</button>
+          <input type="file" id="file-input" accept=".json,.txt,application/json,text/plain" hidden>
+        </div>
+
+        <div>
+          <div class="micro" style="margin-bottom:6px">↳ Input</div>
+          <div class="input-box">
+            <div class="input-box-head"><span>#01 JSON</span><span>Auto-reads on paste</span></div>
+            <textarea id="json-input" class="json-textarea" spellcheck="false" aria-label="Raw JSON" placeholder="Paste the complete JSON here..."></textarea>
+          </div>
+          <div id="json-status" class="status-msg ok" style="margin-top:8px">Auto-parse active. Paste JSON anytime to update the board.</div>
+        </div>
+
+        <div>
+          <div class="micro" style="margin-bottom:8px">↳ Settings · valid hours = output ÷ hourly rate</div>
+          <div class="inputs-grid">
+            <div class="input-group">
+              <label for="in-output">Current Output</label>
+              <input type="number" id="in-output" value="1278" min="0">
+            </div>
+            <div class="input-group">
+              <label for="in-valid">Valid Hours</label>
+              <input type="number" id="in-valid" value="5.5125" step="0.0001" min="0">
+            </div>
+            <div class="input-group">
+              <label for="in-target">Target Hours</label>
+              <input type="number" id="in-target" value="7.5" step="0.1" min="0">
+            </div>
+            <div class="input-group">
+              <div class="label-row">
+                <label for="in-now">Time (PH)</label>
+                <button class="live-btn is-live" id="btn-live" type="button" title="Follow Philippine time (UTC+8)">Live</button>
+              </div>
+              <input type="time" id="in-now" value="11:44">
+            </div>
+            <div class="input-group">
+              <label for="in-correct">Correct Seed</label>
+              <input type="number" id="in-correct" value="40" min="0">
+            </div>
+            <div class="input-group">
+              <label for="in-total">Seed Count</label>
+              <input type="number" id="in-total" value="45" min="0">
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-pink" id="btn-parse" type="button">Scan JSON →</button>
+          <button class="btn" id="btn-clear" type="button">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: results -->
+    <section class="pane pane-right" aria-labelledby="h-right">
+      <div class="pane-head">
+        <h2 id="h-right"><span class="n">02</span>Results</h2>
+        <div class="head-tools">
+          <span class="chip-status s-good" id="chip-status">Scanned</span>
+          <button class="btn" id="btn-copy-all" type="button">Copy all</button>
+        </div>
+      </div>
+
+      <div class="tiles">
+        <div class="card c-dark" tabindex="0">
+          <div class="card-header"><span class="card-title">Output</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="card-bottom"><div class="card-value" id="val-output">1278</div></div>
+        </div>
+        <div class="card c-yellow" tabindex="0">
+          <div class="card-header"><span class="card-title">Rate</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="card-bottom"><div class="card-value" id="val-rate">231.8</div><span class="unit">/ hr</span></div>
+        </div>
+        <div class="card c-blue" tabindex="0">
+          <div class="card-header"><span class="card-title">Accuracy</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="card-bottom"><div class="card-value" id="val-accuracy">88.89%</div></div>
+          <div class="meter-wrap">
+            <span class="badge badge-bad" id="badge-acc" style="align-self:flex-start">Below Target</span>
+            <div class="meter"><div class="meter-fill bad" id="acc-fill"></div><div class="meter-mark" title="95% pass line"></div></div>
+            <span class="meter-label">Pass line 95%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-body">
+        <div class="card c-dark hero-card active" tabindex="0">
+          <div class="card-header"><span class="card-title">Valid Hours</span><button class="copy-btn" type="button">Copy</button></div>
+          <div class="card-bottom"><div class="card-value" id="val-valid">5.5125</div></div>
+          <div class="hero-caption">
+            <strong>Valid hours so far</strong>
+            <span class="badge badge-good" id="badge-pct">73.5% of target</span>
+          </div>
+          <div class="progress">
+            <div class="track" role="progressbar" id="progress-track" aria-label="Valid hours toward target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="bar-fill"></div></div>
+            <div class="progress-meta"><span id="progress-left">0 h done</span><span id="progress-right">Target 7.5 h</span></div>
+          </div>
+        </div>
+
+        <div class="rows">
+          <div class="card c-pink" tabindex="0">
+            <div class="card-header"><span class="card-title">Required Hours</span><button class="copy-btn" type="button">Copy</button></div>
+            <div class="card-bottom"><div class="card-value" id="val-required">01:59</div></div>
+          </div>
+          <div class="card c-cream" tabindex="0">
+            <div class="card-header"><span class="card-title">Est. Time Finished</span><button class="copy-btn" type="button">Copy</button></div>
+            <div class="card-bottom"><div class="card-value" id="val-finished">1:43 PM</div></div>
+          </div>
+          <div class="card c-dark" tabindex="0">
+            <div class="card-header"><span class="card-title">Correct Seed</span><button class="copy-btn" type="button">Copy</button></div>
+            <div class="card-bottom"><div class="card-value" id="val-correct">40</div></div>
+          </div>
+          <div class="card c-yellow" tabindex="0">
+            <div class="card-header"><span class="card-title">Seed Count</span><button class="copy-btn" type="button">Copy</button></div>
+            <div class="card-bottom"><div class="card-value" id="val-total">45</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-bar">
+    <span>PH time · UTC+8</span>
+    <span>Valid hours = output ÷ hourly rate</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">Copied to clipboard!</div>
+
+<script>
+  var SAMPLE_JSON = {
+    result: {
+      curPageList: [
+        {
+          date: "2026-11-28~2026-11-28",
+          groupId: 82529513777,
+          markedSeedCount: 45,
+          markedDataCountHour: 231.8367,
+          markedDataCount: 1278,
+          markedSeedAccuracyCount: 40
+        }
+      ],
+      summaryData: {
+        markedSeedCount: 45,
+        markedDataCountHour: 231.8367,
+        markedDataCount: 1278
+      }
+    },
+    success: true,
+    errorCode: 1000000
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var parseTimer = null;
+  var toastTimer = null;
+
+  function showToast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  function fallbackCopy(text, onSuccess) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (ok) { if (onSuccess) onSuccess(); }
+    else { showToast('Select and copy manually: ' + text); }
+  }
+
+  function copyText(text, onSuccess) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onSuccess).catch(function () { fallbackCopy(text, onSuccess); });
+    } else {
+      fallbackCopy(text, onSuccess);
+    }
+  }
+
+  function selectCard(card) {
+    document.querySelectorAll('.card').forEach(function (c) { c.classList.remove('active'); });
+    card.classList.add('active');
+  }
+
+  function copyAllReport() {
+    var summary = [
+      'CURRENT OUTPUT: ' + $('val-output').textContent,
+      'VALID HOURS: ' + $('val-valid').textContent,
+      'REQUIRED HOURS: ' + $('val-required').textContent,
+      'EST. TIME FINISHED: ' + $('val-finished').textContent,
+      'CORRECT SEED: ' + $('val-correct').textContent,
+      'SEED COUNT: ' + $('val-total').textContent,
+      'SEED ACCURACY: ' + $('val-accuracy').textContent
+    ].join('\n');
+    copyText(summary, function () { showToast('Copied full summary to clipboard!'); });
+  }
+
+  function setStatus(cls, msg) {
+    var el = $('json-status');
+    el.className = 'status-msg' + (cls ? ' ' + cls : '');
+    el.textContent = msg;
+  }
+
+  function setChip(text, state) {
+    var c = $('chip-status');
+    c.textContent = text;
+    c.className = 'chip-status' + (state ? ' s-' + state : '');
+  }
+
+  function applyJson(showNotify) {
+    var raw = $('json-input').value.trim();
+    if (!raw) { setStatus('', 'Waiting for JSON paste...'); setChip('Idle', ''); return; }
+    try {
+      var parsed = JSON.parse(raw);
+      var row =
+        (parsed && parsed.result && Array.isArray(parsed.result.curPageList) && parsed.result.curPageList[0]) ||
+        (parsed && parsed.result && parsed.result.summaryData) ||
+        parsed;
+      if (!row || typeof row !== 'object') throw new Error('Could not find metric fields in JSON.');
+
+      var output = Number(row.markedDataCount != null ? row.markedDataCount : 0);
+      var hourlyRate = Number(row.markedDataCountHour != null ? row.markedDataCountHour : 0);
+      var validHours = hourlyRate > 0 ? (output / hourlyRate) : Number(row.validHours != null ? row.validHours : 0);
+      var correctSeed = Number(row.markedSeedAccuracyCount != null ? row.markedSeedAccuracyCount : 0);
+      var seedCount = Number(row.markedSeedCount != null ? row.markedSeedCount : 0);
+
+      $('in-output').value = output;
+      $('in-valid').value = Number(validHours.toFixed(4));
+      $('in-correct').value = correctSeed;
+      $('in-total').value = seedCount;
+
+      $('meta-group').textContent = row.groupId ? String(row.groupId) : 'Custom';
+      $('meta-date').textContent = row.date ? String(row.date) : '--';
+
+      recalculate();
+      setStatus('ok', 'Auto-updated from JSON.');
+      setChip('Scanned', 'good');
+      if (showNotify) showToast('Updated from JSON');
+    } catch (err) {
+      if (showNotify || raw.slice(-1) === '}') {
+        setStatus('error', 'Waiting for valid JSON: ' + err.message);
+        setChip('Error', 'bad');
+      }
+    }
+  }
+
+  function scheduleParse(ms) {
+    clearTimeout(parseTimer);
+    parseTimer = setTimeout(function () { applyJson(false); }, ms);
+  }
+
+  function fmtHours(n) { return n.toFixed(4).replace(/\.?0+$/, ''); }
+
+  function recalculate() {
+    var output = parseFloat($('in-output').value) || 0;
+    var validHrs = parseFloat($('in-valid').value) || 0;
+    var targetHrs = parseFloat($('in-target').value) || 0;
+    var nowTime = $('in-now').value || '12:00';
+    var correctSeed = parseFloat($('in-correct').value) || 0;
+    var totalSeed = parseFloat($('in-total').value) || 0;
+
+    $('val-output').textContent = output;
+    $('val-rate').textContent = validHrs > 0 ? (output / validHrs).toFixed(1) : '0.0';
+    $('val-valid').textContent = fmtHours(validHrs);
+
+    var pct = targetHrs > 0 ? Math.min(100, (validHrs / targetHrs) * 100) : 0;
+    $('bar-fill').style.width = pct + '%';
+    $('progress-track').setAttribute('aria-valuenow', Math.round(pct));
+    $('progress-left').textContent = fmtHours(validHrs) + ' h done';
+    $('progress-right').textContent = 'Target ' + fmtHours(targetHrs) + ' h';
+    var pb = $('badge-pct');
+    pb.textContent = pct.toFixed(1) + '% of target';
+    pb.className = 'badge ' + (pct >= 100 ? 'badge-good' : pct >= 75 ? 'badge-warn' : 'badge-bad');
+
+    var remainingHrs = Math.max(0, targetHrs - validHrs);
+    var remMins = Math.round(remainingHrs * 60);
+    $('val-required').textContent =
+      String(Math.floor(remMins / 60)).padStart(2, '0') + ':' + String(remMins % 60).padStart(2, '0');
+
+    var parts = nowTime.split(':').map(Number);
+    var finish = (parts[0] * 60 + parts[1] + remMins) % (24 * 60);
+    var h24 = Math.floor(finish / 60);
+    var h12 = h24 % 12 || 12;
+    $('val-finished').textContent = h12 + ':' + String(finish % 60).padStart(2, '0') + ' ' + (h24 >= 12 ? 'PM' : 'AM');
+
+    $('val-correct').textContent = correctSeed;
+    $('val-total').textContent = totalSeed;
+
+    var acc = totalSeed > 0 ? (correctSeed / totalSeed) * 100 : 0;
+    $('val-accuracy').textContent = acc.toFixed(2) + '%';
+
+    var b = $('badge-acc');
+    var state;
+    if (totalSeed === 0) { b.className = 'badge badge-warn'; b.textContent = 'No Seeds'; state = 'warn'; }
+    else if (acc >= 95) { b.className = 'badge badge-good'; b.textContent = 'Passing (≥95%)'; state = 'good'; }
+    else if (acc >= 90) { b.className = 'badge badge-warn'; b.textContent = 'Watch (<95%)'; state = 'warn'; }
+    else { b.className = 'badge badge-bad'; b.textContent = 'Below Target'; state = 'bad'; }
+    b.style.alignSelf = 'flex-start';
+    var af = $('acc-fill');
+    af.style.width = Math.min(100, acc) + '%';
+    af.className = 'meter-fill ' + state;
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function () {
+      $('json-input').value = String(r.result || '');
+      applyJson(true);
+    };
+    r.onerror = function () {
+      setStatus('error', 'Could not read that file.');
+      setChip('Error', 'bad');
+    };
+    r.readAsText(file);
+  }
+
+  // Wiring
+  ['in-output', 'in-valid', 'in-target', 'in-correct', 'in-total'].forEach(function (id) {
+    $(id).addEventListener('input', recalculate);
+  });
+  $('json-input').addEventListener('paste', function () { scheduleParse(10); });
+  $('json-input').addEventListener('input', function () { scheduleParse(120); });
+  $('btn-parse').addEventListener('click', function () { applyJson(true); });
+  $('btn-sample').addEventListener('click', function () {
+    $('json-input').value = JSON.stringify(SAMPLE_JSON, null, 4);
+    applyJson(true);
+  });
+  $('btn-clear').addEventListener('click', function () {
+    clearTimeout(parseTimer);
+    $('json-input').value = '';
+    setStatus('', 'Box cleared. Paste JSON anytime to auto-update.');
+    setChip('Idle', '');
+  });
+  $('btn-copy-all').addEventListener('click', copyAllReport);
+
+  $('btn-browse').addEventListener('click', function () { $('file-input').click(); });
+  $('file-input').addEventListener('change', function (e) {
+    loadFile(e.target.files && e.target.files[0]);
+    e.target.value = '';
+  });
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    loadFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+
+  document.querySelectorAll('.card').forEach(function (card) {
+    card.addEventListener('click', function () { selectCard(card); });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target !== card) return;
+        e.preventDefault();
+        selectCard(card);
+      }
+    });
+    var btn = card.querySelector('.copy-btn');
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var title = card.querySelector('.card-title').textContent;
+      var val = card.querySelector('.card-value').textContent;
+      copyText(val, function () {
+        btn.textContent = 'Copied!';
+        btn.classList.add('done');
+        showToast('Copied ' + title + ': ' + val);
+        setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1500);
+      });
+    });
+  });
+
+  // Live Philippine time (UTC+8, no daylight saving), independent of the device's time zone.
+  var live = true;
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function phParts() {
+    var d = new Date();
+    var ph = new Date(d.getTime() + d.getTimezoneOffset() * 60000 + 8 * 3600000);
+    return { h: ph.getHours(), m: ph.getMinutes(), s: ph.getSeconds() };
+  }
+  function phTime() { var p = phParts(); return pad(p.h) + ':' + pad(p.m); }
+
+  function updateLiveUi() {
+    var b = $('btn-live');
+    b.classList.toggle('is-live', live);
+    b.textContent = live ? 'Live' : 'Resume live';
+  }
+
+  function tick() {
+    var p = phParts();
+    $('ph-clock').textContent = 'PH ' + pad(p.h) + ':' + pad(p.m) + ':' + pad(p.s);
+    if (!live) return;
+    var v = pad(p.h) + ':' + pad(p.m);
+    if ($('in-now').value !== v) {
+      $('in-now').value = v;
+      recalculate();
+    }
+  }
+
+  $('in-now').addEventListener('input', function () {
+    live = false;
+    updateLiveUi();
+    recalculate();
+  });
+  $('btn-live').addEventListener('click', function () {
+    live = true;
+    updateLiveUi();
+    tick();
+  });
+
+  $('in-now').value = phTime();
+  tick();
+  setInterval(tick, 1000);
+
+  $('json-input').value = JSON.stringify(SAMPLE_JSON, null, 4);
+  applyJson(false);
+</script>
